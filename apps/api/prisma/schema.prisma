@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MediaType {
+  photo
+  live_photo
+  video
+}
+
+enum MediaFileKind {
+  thumbnail
+  preview
+  original
+  motion
+}
+
+enum AlbumAccessRole {
+  client
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  albums       Album[]
+
+  @@map("users")
+}
+
+model Client {
+  id          String        @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  albumAccess AlbumAccess[]
+  selections  Selection[]
+  downloads   Download[]
+
+  @@map("clients")
+}
+
+model Album {
+  id             String        @id @default(cuid())
+  title          String
+  slug           String        @unique
+  description    String?
+  downloadEnabled Boolean      @default(false)
+  ownerId        String
+  owner          User          @relation(fields: [ownerId], references: [id])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  access         AlbumAccess[]
+  media          Media[]
+  selections     Selection[]
+  downloads      Download[]
+
+  @@map("albums")
+}
+
+model AlbumAccess {
+  id         String          @id @default(cuid())
+  albumId    String
+  clientId   String
+  role       AlbumAccessRole @default(client)
+  accessCode String?
+  expiresAt  DateTime?
+  createdAt  DateTime        @default(now())
+  album      Album           @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  client     Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([albumId, clientId])
+  @@map("album_access")
+}
+
+model Media {
+  id        String      @id @default(cuid())
+  albumId   String
+  type      MediaType   @default(photo)
+  title     String?
+  sortOrder Int         @default(0)
+  width     Int?
+  height    Int?
+  duration  Int?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  album     Album       @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  files     MediaFile[]
+  selections Selection[]
+  downloads Download[]
+
+  @@index([albumId, sortOrder])
+  @@map("media")
+}
+
+model MediaFile {
+  id          String        @id @default(cuid())
+  mediaId     String
+  kind        MediaFileKind
+  storageKey  String
+  mimeType    String
+  size        Int
+  width       Int?
+  height      Int?
+  duration    Int?
+  createdAt   DateTime      @default(now())
+  media       Media         @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaId, kind])
+  @@map("media_files")
+}
+
+model Selection {
+  id        String   @id @default(cuid())
+  albumId   String
+  mediaId   String
+  clientId  String
+  selected  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  album     Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([albumId, mediaId, clientId])
+  @@map("selections")
+}
+
+model Download {
+  id        String   @id @default(cuid())
+  albumId   String
+  mediaId   String?
+  clientId  String
+  kind      String
+  createdAt DateTime @default(now())
+  album     Album    @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  media     Media?   @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([albumId, clientId])
+  @@map("downloads")
+}
